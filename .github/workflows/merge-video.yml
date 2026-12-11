@@ -1,1 +1,32 @@
-.github/workflows/merge-video.yml
+name: Combine Fashion Short Clips
+
+on:
+  push:
+    paths:
+      - 'clips/**'
+  workflow_dispatch:
+
+jobs:
+  merge:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Install FFmpeg
+        run: sudo apt-get update && sudo apt-get install -y ffmpeg
+
+      - name: Combine clips into 9:16 Short
+        run: |
+          cd clips
+          for f in *.mp4; do echo "file '$f'" >> list.txt; done
+          ffmpeg -f concat -safe 0 -i list.txt \
+            -vf "scale=1080:1920:force_original_aspect_ratio=increase,crop=1080:1920,fps=30" \
+            -c:v libx264 -preset fast -crf 22 -an ../final_short.mp4
+
+      - name: Upload finished Short
+        uses: actions/upload-artifact@v4
+        with:
+          name: final-fashion-short
+          path: final_short.mp4
+
