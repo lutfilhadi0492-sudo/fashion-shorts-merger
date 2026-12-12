@@ -1,0 +1,70 @@
+name: Merge Shorts Clips with Audio
+
+on:
+  push:
+    paths:
+      - 'clips/*.mp4'
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+jobs:
+  merge-videos:
+    runs-on: ubuntu-latest
+
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Set up FFmpeg
+        uses: federicocarboni/setup-ffmpeg@v3
+
+      - name: Merge video and audio tracks
+        run: |
+          shopt -s nullglob
+          clips=(clips/*.mp4)
+          
+          if [ ${#clips[@]} -eq 0 ]; then
+            echo "No MP4 files found in clips/"
+            exit 1
+          fi
+
+          # Ensure every clip has an audio track (adds silent track if a clip lacks audio so concat doesn't drop audio)
+          mkdir -p normalized
+          rm -f filelist.txt
+          
+          i=0
+          for f in "${clips[@]}"; do
+            has_audio=$(ffprobe -v error -select_streams a -show_entries stream=codec_type -of csv=p=0 "$f")
+            if [ -z "$has_audio" ]; then
+              ffmpeg -y -i "$f" -f lavfi -i anullsrc=channel_layout=stereo:sample_rate=44100 \
+                -c:v libx264 -preset fast -crf 22 -pix_fmt yuv420p \
+                -c:a aac -b:a 192k -ar 44100 -ac 2 \
+                -map 0:v:0 -map 1:a:0 -shortest "normalized/clip_${i}.mp4"
+            else
+              ffmpeg -y -i "$f" \
+                -c:v libx264 -preset fast -crf 22 -pix_fmt yuv420p \
+                -c:a aac -b:a 192k -ar 44100 -ac 2 \
+                -map 0:v:0 -map 0:a:0 "normalized/clip_${i}.mp4"
+            fi
+            echo "file 'normalized/clip_${i}.mp4'" >> filelist.txt
+            i=$((i+1))
+          done
+
+          # Merge all normalized clips while explicitly mapping video and audio
+          mkdir -p output
+          ffmpeg -y -f concat -safe 0 -i filelist.txt \
+            -map 0:v:0 -map 0:a:0 \
+            -c:v copy -c:a copy \
+            output/merged_short.mp4
+
+          # Clean up temporary files
+          rm -rf normalized filelist.txt
+
+      - name: Commit and push merged video
+        run: |
+          git config --local user.email "github-actions[bot]@https://github.com"
+          git config --local user.name "github-actions[bot]"
+          git add output/merged_short.mp4
+          git diff --quiet && git diff --staged --quiet || (git commit -m "Merge video clips with audio" && git push)
