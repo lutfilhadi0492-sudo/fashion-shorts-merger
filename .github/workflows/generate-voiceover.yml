@@ -1,0 +1,38 @@
+name: Generate Voiceover Audio
+
+on:
+  workflow_dispatch:
+  push:
+    paths:
+      - 'voiceover.txt'
+
+permissions:
+  contents: write
+
+jobs:
+  tts:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Set up Python
+        uses: actions/setup-python@v5
+        with:
+          python-version: '3.11'
+
+      - name: Install edge-tts
+        run: pip install edge-tts
+
+      - name: Generate MP3 from voiceover.txt
+        run: |
+          mkdir -p output
+          edge-tts --voice "en-US-ChristopherNeural" --rate="-5%" --file voiceover.txt --write-media output/woolrich_voiceover.mp3
+
+      - name: Commit and push audio to output folder
+        run: |
+          git config --global user.name "github-actions[bot]"
+          git config --global user.email "github-actions[bot]@https://github.com"
+          git add output/woolrich_voiceover.mp3
+          git commit -m "Generate Woolrich voiceover MP3" || exit 0
+          git push
