@@ -1,0 +1,63 @@
+name: Merge Clips with Original Audio
+
+on:
+  push:
+    paths:
+      - 'clips/**'
+      - '.github/workflows/**'
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+jobs:
+  merge:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Install FFmpeg
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y ffmpeg
+
+      - name: Merge clips keeping original sound
+        run: |
+          mkdir -p output temp_norm
+          shopt -s nullglob
+          files=(clips/*.mp4)
+
+          if [ ${#files[@]} -eq 0 ]; then
+            echo "No mp4 files found in clips/"
+            exit 1
+          fi
+
+          # Normalize resolution, frame rate, and audio stream so FFmpeg never mutes
+          i=0
+          > list.txt
+          for f in "${files[@]}"; do
+            out="temp_norm/part_${i}.mp4"
+            # Check if clip has an audio track; if not, generate silent track so concat never fails
+            if ffprobe -i "$f" -show_streams -select_streams a -loglevel error | grep -q codec_type; then
+              ffmpeg -y -i "$f" -c:v libx264 -preset fast -crf 20 -pix_fmt yuv420p -c:a aac -ar 44100 -ac 2 "$out"
+            else
+              ffmpeg -y -i "$f" -f lavfi -i anullsrc=channel_layout=stereo:sample_rate=44100 -shortest -c:v libx264 -preset fast -crf 20 -pix_fmt yuv420p -c:a aac "$out"
+            fi
+            echo "file '$out'" >> list.txt
+            i=$((i+1))
+          done
+
+          # Concatenate video + original audio
+          ffmpeg -y -f concat -safe 0 -i list.txt -c copy output/merged_short.mp4
+          rm -rf temp_norm list.txt
+
+      - name: Commit and push merged video
+        run: |
+          git config user.name "github-actions[bot]"
+          git config user.email "github-actions[bot]@https://github.com"
+          git add output/merged_short.mp4
+          git commit -m "Merge clips with original audio" || echo "No changes to commit"
+          git push
+
+
