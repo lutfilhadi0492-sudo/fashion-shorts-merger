@@ -30,7 +30,8 @@ jobs:
             i=$((i+1))
           done
           ffmpeg -y -f concat -safe 0 -i filelist.txt -c copy temp_video.mp4
-          ffmpeg -y -i temp_video.mp4 -i "clips/voiceover.mp3.mp3" -c:v copy -c:a aac -b:a 192k -map 0:v:0 -map 1:a:0 -shortest output/merged_short.mp4
+          ffmpeg -y -i temp_video.mp4 -i "output/woolrich_voiceover.mp3" -c:v copy -c:a aac -b:a 192k -map 0:v:0 -map 1:a:0 -shortest output/merged_short.mp4
+
 
       - name: Commit merged video
         run: |
