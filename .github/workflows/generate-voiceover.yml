@@ -27,7 +27,8 @@ jobs:
       - name: Generate MP3 from voiceover.txt
         run: |
           mkdir -p output
-          edge-tts --voice "en-US-ChristopherNeural" --rate="-5%" --file voiceover.txt --write-media output/woolrich_voiceover.mp3
+          edge-tts --voice "en-US-AndrewMultilingualNeural" --rate="-4%" --pitch="-1Hz" --file voiceover.txt --write-media output/woolrich_voiceover.mp3
+
 
       - name: Commit and push audio to output folder
         run: |
